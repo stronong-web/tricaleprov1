@@ -30,28 +30,21 @@
       min-height: 100vh;
     }
 
-    #globalPaywall {
-      position: fixed;
-      inset: 0;
-      background: radial-gradient(circle at top, #1e293b 0%, #090d16 100%);
-      z-index: 9999;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 20px;
-      overflow-y: auto;
-    }
-    #globalPaywall.unlocked { display: none; }
-
-    .paywall-card {
-      background: var(--surface);
-      border: 1px solid rgba(59, 130, 246, 0.4);
-      border-radius: 16px;
-      max-width: 820px;
-      width: 100%;
-      padding: 28px;
-      box-shadow: 0 25px 60px rgba(0, 0, 0, 0.7);
-    }
+   #globalPaywall {
+  position: fixed;
+  inset: 0;
+  background: radial-gradient(circle at top, #1e293b 0%, #090d16 100%);
+  z-index: 9999;
+  display: flex;
+  align-items: flex-start; /* évite de couper le haut sur petit écran */
+  justify-content: center;
+  padding: 20px;
+  overflow-y: auto;
+}
+.paywall-card {
+  margin: auto 0;
+  max-height: none;
+}
     .promo-ribbon {
       display: inline-block;
       background: rgba(16, 185, 129, 0.15);
@@ -336,6 +329,16 @@ Tarifs :
           <label for="paywallCodeInput">🔑 Clé d'activation ou de renouvellement</label>
           <input type="text" id="paywallCodeInput" placeholder="Ex: TRICALE-PRO-XXXX-XXXX" style="text-transform:uppercase;" />
         </div>
+        <div class="form-row" style="margin-top:10px;">
+  <div>
+    <label for="demandeContactInput">Votre WhatsApp ou E-mail (pour recevoir la clé)</label>
+    <input type="text" id="demandeContactInput" placeholder="Ex: +229 01 97 ... ou client@mail.com" />
+  </div>
+  <div>
+    <label for="demandeRefInput">Référence / Moyen de paiement manuel</label>
+    <input type="text" id="demandeRefInput" placeholder="Ex: Wave / MTN / MOOV / ECOBANK - Réf" />
+  </div>
+</div>
       </div>
       <div style="display:flex; gap:8px; margin-top:8px; flex-wrap:wrap;">
         <button class="btn-success" id="btnDebloquerLogiciel" style="flex:1;">Valider la clé & débloquer le téléchargement</button>
@@ -624,20 +627,44 @@ Tarifs :
 <script src="enterprise.js"></script>
 <script src="app.js"></script>
 <script>
+  window.TRICALE_WORKER_URL = "https://tricale-pro-licences.workers.dev";
+</script>
+<script>
   document.getElementById("btnCopierPaiementManuel")?.addEventListener("click", () => {
     navigator.clipboard?.writeText(document.getElementById("textePaiementManuel")?.innerText || "");
     alert("Coordonnées de paiement manuel copiées.");
   });
-  document.getElementById("btnCopierDemandeActivation")?.addEventListener("click", () => {
-    const parrain = (document.getElementById("paywallParrainInput")?.value || "DIRECT").trim().toUpperCase();
-    const msg =
-      "Bonjour Karl Strong COMLAN, je souhaite activer TriCale Pro (paiement manuel).\n" +
-      "Tarif : 27 000 FCFA la 1re année (-55 %), puis 60 000 FCFA / an\n" +
-      "Code parrain : " + parrain + "\n" +
-      "Référence / Capture : [Wave / MTN / MOOV / CELTIIS / ECOBANK]";
-    navigator.clipboard?.writeText(msg);
-    alert("Demande d'activation copiée.");
-  });
+  document.getElementById("btnCopierDemandeActivation")?.addEventListener("click", async () => {
+  const parrain = (document.getElementById("paywallParrainInput")?.value || "DIRECT").trim().toUpperCase();
+  const contact = (document.getElementById("demandeContactInput")?.value || "").trim();
+  const refPaiement = (document.getElementById("demandeRefInput")?.value || "").trim();
+  const msg =
+    "Bonjour Karl Strong COMLAN, demande de clé TriCale Pro.\n" +
+    "Tarif : 27 000 FCFA (1re année -55 %) puis 60 000 FCFA / an\n" +
+    "Contact : " + (contact || "Non précisé") + "\n" +
+    "Parrain : " + parrain + "\n" +
+    "Paiement : " + (refPaiement || "À vérifier");
+
+  navigator.clipboard?.writeText(msg);
+
+  const workerUrl = (window.TRICALE_WORKER_URL || "").replace(/\/+$/, "");
+  if (workerUrl && !workerUrl.includes("VOTRE-WORKER")) {
+    try {
+      const r = await fetch(`${workerUrl}/api/demande-cle`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ parrain, contact, refPaiement, message: msg })
+      });
+      if (r.ok) {
+        alert("Demande envoyée au serveur et copiée dans le presse-papiers.");
+        return;
+      }
+    } catch (_) {}
+  }
+
+  const waUrl = "faletook.pythonanywhere.com" + encodeURIComponent(msg);
+  window.open(waUrl, "_blank", "noopener");
+});
   document.getElementById("btnPayerAbonnement")?.addEventListener("click", () => {
     alert(document.getElementById("textePaiementManuel")?.innerText || "");
   });
