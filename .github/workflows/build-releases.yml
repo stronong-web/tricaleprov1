@@ -1,0 +1,65 @@
+name: Build TriCale Pro Releases
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+jobs:
+  build-desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            artifact_name: TriCale-Pro-Windows
+            entry: app.py
+            extra_args: --noconsole --onefile --name TriCalePro
+          - os: macos-latest
+            artifact_name: TriCale-Pro-macOS
+            entry: app.py
+            extra_args: --noconsole --windowed --onefile --name TriCalePro
+          - os: ubuntu-latest
+            artifact_name: TriCale-Pro-Linux
+            entry: app.py
+            extra_args: --onefile --name TriCalePro
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@v4
+
+      - name: Installer Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Installer les dépendances
+        run: |
+          python -m pip install --upgrade pip
+          if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
+          if [ -f desktop/requirements.txt ]; then pip install -r desktop/requirements.txt; fi
+          pip install pyinstaller openpyxl
+
+      - name: Compiler avec PyInstaller
+        shell: bash
+        run: |
+          ENTRY=""
+          for candidate in "desktop/src/app.py" "src/app.py" "app.py"; do
+            if [ -f "$candidate" ]; then
+              ENTRY="$candidate"
+              break
+            fi
+          done
+          if [ -z "$ENTRY" ]; then
+            echo "Fichier app.py introuvable."
+            exit 1
+          fi
+          pyinstaller ${{ matrix.extra_args }} "$ENTRY"
+
+      - name: Archiver le build
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact_name }}
+          path: dist/*
